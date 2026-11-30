@@ -1,10 +1,27 @@
+import re
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 from app.config import settings
 
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_SAFE_RANGE_RE = re.compile(r"^-[0-9]+[smhd]$")
+
+
+def _sanitize_device_id(device_id: str) -> str:
+    candidate = str(device_id).strip()
+    if not _SAFE_ID_RE.fullmatch(candidate):
+        raise ValueError("Invalid device_id format for Flux query")
+    return candidate
+
+
 class InfluxDBManager:
     def __init__(self):
-        self.client = InfluxDBClient(url=settings.INFLUXDB_URL, token=settings.INFLUXDB_TOKEN, org=settings.INFLUXDB_ORG)
+        self.client = InfluxDBClient(
+            url=settings.INFLUXDB_URL,
+            token=settings.INFLUXDB_TOKEN,
+            org=settings.INFLUXDB_ORG,
+            timeout=5000,
+        )
         self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
         self.query_api = self.client.query_api()
 
@@ -16,14 +33,17 @@ class InfluxDBManager:
         self.write_api.write(bucket=settings.INFLUXDB_BUCKET, record=point)
 
     def query_metrics(self, device_id: str, time_range: str = "-1h"):
+        safe_id = _sanitize_device_id(device_id)
+        safe_range = time_range if _SAFE_RANGE_RE.fullmatch(time_range) else "-1h"
         query = f'''
         from(bucket: "{settings.INFLUXDB_BUCKET}")
-          |> range(start: {time_range})
-          |> filter(fn: (r) => r._measurement == "device_metrics" and r.device_id == "{device_id}")
+          |> range(start: {safe_range})
+          |> filter(fn: (r) => r._measurement == "device_metrics" and r.device_id == "{safe_id}")
         '''
         return self.query_api.query(query)
 
     def query_metrics_history(self, device_id: str, range_str: str = "1h") -> dict:
+        safe_id = _sanitize_device_id(device_id)
         downsample_map = {
             "1h": ("-1h", "1m"),
             "6h": ("-6h", "5m"),
@@ -35,7 +55,7 @@ class InfluxDBManager:
         query = f'''
         from(bucket: "{settings.INFLUXDB_BUCKET}")
           |> range(start: {start_time})
-          |> filter(fn: (r) => r._measurement == "device_metrics" and r.device_id == "{device_id}")
+          |> filter(fn: (r) => r._measurement == "device_metrics" and r.device_id == "{safe_id}")
           |> aggregateWindow(every: {window}, fn: mean, createEmpty: false)
           |> yield(name: "mean")
         '''

@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { useDevices } from '@/hooks/useDevices';
-import { Device } from '@/types/device';
+import { Device, UpdateDeviceDTO } from '@/types/device';
 
 interface EditDeviceModalProps {
   open: boolean;
@@ -54,7 +54,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({ open, onOpenCh
     e.preventDefault();
     if (!device) return;
 
-    const payload: Record<string, any> = {
+    const payload: UpdateDeviceDTO = {
       name: formData.name,
       host: formData.host,
       device_type: formData.device_type,

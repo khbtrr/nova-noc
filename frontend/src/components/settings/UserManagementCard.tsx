@@ -20,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { userApi } from '@/services/userApi';
 import { User } from '@/types/user';
 import { useAuthStore } from '@/stores/authStore';
+import { getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export const UserManagementCard: React.FC = () => {
@@ -57,8 +58,8 @@ export const UserManagementCard: React.FC = () => {
       setNewPassword('');
       setNewRole('viewer');
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || 'Gagal membuat akun pengguna baru');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Gagal membuat akun pengguna baru'));
     },
   });
 
@@ -69,8 +70,8 @@ export const UserManagementCard: React.FC = () => {
       toast.success('Hak akses / status akun berhasil diperbarui');
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || 'Gagal memperbarui akun pengguna');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Gagal memperbarui akun pengguna'));
     },
   });
 
@@ -81,8 +82,8 @@ export const UserManagementCard: React.FC = () => {
       setResetUserTarget(null);
       setResetPasswordValue('');
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || 'Gagal mereset password');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Gagal mereset password'));
     },
   });
 
@@ -92,8 +93,8 @@ export const UserManagementCard: React.FC = () => {
       toast.success('Akun pengguna berhasil dihapus');
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || 'Gagal menghapus akun');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Gagal menghapus akun'));
     },
   });
 

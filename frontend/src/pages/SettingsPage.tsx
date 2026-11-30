@@ -8,6 +8,7 @@ import { Send, Key, Clock, ShieldCheck, CheckCircle2, XCircle, Loader2 } from 'l
 import { settingsApi, SystemSettingsData } from '@/services/settingsApi';
 import { useAuthStore } from '@/stores/authStore';
 import { UserManagementCard } from '@/components/settings/UserManagementCard';
+import { getApiErrorMessage } from '@/lib/utils';
 
 export const SettingsPage: React.FC = () => {
   const { user } = useAuthStore();
@@ -24,9 +25,10 @@ export const SettingsPage: React.FC = () => {
     try {
       const res = await settingsApi.testTelegram('[NOVA NOC] Pesan uji koneksi dari Dashboard NOVA berhasil terkirim.');
       toast.success(res.message);
-    } catch (err: any) {
-      const msg = err?.response?.data?.detail || 'Gagal mengirim pesan tes Telegram. Periksa konfigurasi .env Anda.';
-      toast.error(msg);
+    } catch (err: unknown) {
+      toast.error(
+        getApiErrorMessage(err, 'Gagal mengirim pesan tes Telegram. Periksa konfigurasi .env Anda.')
+      );
     } finally {
       setIsTestingTelegram(false);
     }

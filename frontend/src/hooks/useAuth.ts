@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi } from '@/services/authApi';
+import { getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 function decodeJwtPayload(token: string): { sub?: string; role?: 'admin' | 'viewer' } {
@@ -46,10 +47,10 @@ export const useAuth = () => {
 
       toast.success(`Selamat datang kembali, ${username}`);
       navigate('/');
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
-      const errorMsg = typeof detail === 'string' ? detail : 'Gagal masuk. Periksa username dan password atau koneksi server.';
-      toast.error(errorMsg);
+    } catch (err: unknown) {
+      toast.error(
+        getApiErrorMessage(err, 'Gagal masuk. Periksa username dan password atau koneksi server.')
+      );
     } finally {
       setIsLoading(false);
     }

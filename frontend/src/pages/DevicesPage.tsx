@@ -8,6 +8,7 @@ import { SnoozeDeviceModal } from '@/components/devices/SnoozeDeviceModal';
 import { useDevices } from '@/hooks/useDevices';
 import { useAuthStore } from '@/stores/authStore';
 import { Device } from '@/types/device';
+import { getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export const DevicesPage: React.FC = () => {
@@ -23,8 +24,8 @@ export const DevicesPage: React.FC = () => {
     try {
       await deleteDevice(id);
       toast.success('Perangkat berhasil dihapus dari daftar pemantauan.');
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Gagal menghapus perangkat.');
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Gagal menghapus perangkat.'));
     }
   };
 

@@ -2,10 +2,18 @@ import React, { useState } from 'react';
 import { X, PlusCircle, Server, Router, Wifi, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
+interface ExistingNodeOption {
+  id: string;
+  data?: {
+    tier?: string;
+    label?: string;
+  };
+}
+
 interface AddTopologyNodeModalProps {
   open: boolean;
   onClose: () => void;
-  existingNodes: any[];
+  existingNodes: ExistingNodeOption[];
   onAddNode: (newNodeData: {
     label: string;
     host: string;
@@ -79,19 +87,19 @@ export const AddTopologyNodeModal: React.FC<AddTopologyNodeModalProps> = ({
           <div>
             <label className="block text-slate-300 font-semibold mb-2">Pilih Layer / Tipe Perangkat</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
+              {([
                 { id: 'wan', label: 'WAN / ISP', icon: Globe, activeClass: 'border-cyan-500 bg-cyan-500/15 text-cyan-400' },
                 { id: 'core', label: 'Core Router', icon: Router, activeClass: 'border-cyan-500 bg-cyan-500/15 text-cyan-400' },
                 { id: 'switch', label: 'Switch', icon: Server, activeClass: 'border-sky-500 bg-sky-500/15 text-sky-400' },
                 { id: 'ap', label: 'Access Point', icon: Wifi, activeClass: 'border-emerald-500 bg-emerald-500/15 text-emerald-400' },
-              ].map((item) => {
+              ] as const).map((item) => {
                 const Icon = item.icon;
                 const active = tier === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setTier(item.id as any)}
+                    onClick={() => setTier(item.id)}
                     className={`flex flex-col items-center gap-1.5 p-2.5 min-h-[44px] rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                       active
                         ? item.activeClass

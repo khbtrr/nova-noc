@@ -79,17 +79,17 @@ export const HistoricalChart: React.FC<HistoricalChartProps> = ({ devices }) => 
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs gap-1">
-            {[
+            {([
               { id: 'cpu_mem', label: 'CPU & Memori' },
               { id: 'traffic', label: 'Bandwidth' },
               { id: 'latency', label: 'Ping Lokal' },
               { id: 'wan_sla', label: 'Kualitas WAN' },
               { id: 'dual_wan', label: 'Primary vs Secondary' },
-            ].map((item) => (
+            ] as const).map((item) => (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setMetricType(item.id as any)}
+                onClick={() => setMetricType(item.id)}
                 className={`px-2.5 py-1.5 min-h-[36px] rounded font-medium transition-colors ${
                   metricType === item.id ? 'bg-cyan-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-slate-200'
                 }`}

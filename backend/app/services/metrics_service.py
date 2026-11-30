@@ -1,9 +1,8 @@
-import time
-from datetime import datetime, timezone, timedelta
+import asyncio
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from app.influxdb import influx_db
 
-# In-memory storage of latest device state snapshots
 _latest_snapshots: Dict[int, Dict[str, Any]] = {}
 _history_buffer: Dict[int, List[Dict[str, Any]]] = {}
 
@@ -40,14 +39,12 @@ def update_device_snapshot(device_id: int, data: Dict[str, Any]):
     if len(_history_buffer[device_id]) > 60:
         _history_buffer[device_id].pop(0)
 
-def get_current_metrics(device_id: int) -> Optional[Dict[str, Any]]:
-    # Check in-memory snapshot first
+async def get_current_metrics(device_id: int) -> Optional[Dict[str, Any]]:
     if device_id in _latest_snapshots:
         return _latest_snapshots[device_id]
-        
-    # Try querying InfluxDB
+
     try:
-        tables = influx_db.query_metrics(str(device_id), time_range="-5m")
+        tables = await asyncio.to_thread(influx_db.query_metrics, str(device_id), "-5m")
         if tables:
             metrics: Dict[str, Any] = {"device_id": device_id}
             for table in tables:
@@ -57,20 +54,16 @@ def get_current_metrics(device_id: int) -> Optional[Dict[str, Any]]:
     except Exception:
         pass
 
-    # No metrics available yet
     return None
 
-def get_metrics_history(device_id: int, range_str: str = "1h") -> Dict[str, Any]:
-    # 1. Query InfluxDB first for long-term telemetry
+async def get_metrics_history(device_id: int, range_str: str = "1h") -> Dict[str, Any]:
     try:
-        influx_data = influx_db.query_metrics_history(str(device_id), range_str)
+        influx_data = await asyncio.to_thread(influx_db.query_metrics_history, str(device_id), range_str)
         if influx_data and len(influx_data.get("timestamps", [])) > 0:
             return influx_data
     except Exception:
-        # InfluxDB query failed or unreachable, fall back gracefully to buffer
         pass
 
-    # 2. Fall back to in-memory rolling buffer for recently added devices
     buffer = _history_buffer.get(device_id, [])
     if buffer:
         timestamps = [p["timestamp"] for p in buffer]

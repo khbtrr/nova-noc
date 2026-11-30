@@ -56,7 +56,7 @@ export const aiApi = {
     return res.data;
   },
 
-  getHealthScores: async (): Promise<{ overall_health_score: number; devices: DeviceHealth[]; recommendations: string[] }> => {
+  getHealthScores: async (): Promise<{ overall_health_score: number; summary?: string; devices: DeviceHealth[]; recommendations: string[] }> => {
     const res = await api.get('/ai/health-score');
     return res.data;
   },

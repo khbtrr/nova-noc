@@ -36,18 +36,22 @@ async def _on_callback_query(update: Update, context: ContextTypes.DEFAULT_TYPE)
         user_id = str(query.from_user.id)
         user_name = query.from_user.username or query.from_user.first_name or "NOC-Staff"
 
-        # Check authorization against TELEGRAM_ADMIN_IDS whitelist
-        admin_ids = [aid.strip() for aid in (settings.TELEGRAM_ADMIN_IDS or "").split(",") if aid.strip()]
-        if admin_ids and user_id not in admin_ids:
+        # Fail closed when TELEGRAM_ADMIN_IDS is unset so unverified chat members cannot run router commands.
+        admin_ids = settings.telegram_admin_ids_list
+        if not admin_ids:
+            logger.warning(f"[NOVA Act] Rejected Telegram callback {act_slug} from {user_id}: TELEGRAM_ADMIN_IDS is empty")
+            await query.answer(
+                text="⛔ Akses ditolak: TELEGRAM_ADMIN_IDS belum dikonfigurasi di server.",
+                show_alert=True,
+            )
+            return
+        if user_id not in admin_ids:
             logger.warning(f"[NOVA Act] Unauthorized telegram user {user_id} (@{user_name}) attempted to execute {act_slug}")
             await query.answer(text="⛔ Akses ditolak: Anda tidak memiliki wewenang eksekusi mitigasi NOC.", show_alert=True)
             return
 
-        # Acknowledge Telegram UI immediately
         await query.answer(text=f"Mengeksekusi mitigasi ({act_slug}) untuk perangkat #{device_id}...")
 
-
-        # Action mapping
         action_map = {
             "flush_dns": "FLUSH_DNS",
             "restart_iface": "RESTART_INTERFACE",
@@ -56,7 +60,6 @@ async def _on_callback_query(update: Update, context: ContextTypes.DEFAULT_TYPE)
         }
         action_type = action_map.get(act_slug, "RUN_DIAGNOSTICS")
 
-        # Execute remediation in database session
         async with async_session_maker() as db:
             res = await execute_remediation(
                 db=db,

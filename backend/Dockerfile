@@ -17,4 +17,4 @@ EXPOSE 8000
 EXPOSE 5140/udp
 EXPOSE 2055/udp
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["sh", "-c", "python -m app.db_migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]

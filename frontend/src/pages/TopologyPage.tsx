@@ -30,6 +30,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/utils';
 
 import { topologyApi, TopologyResponse, TopologyNodeData } from '@/services/topologyApi';
 import { TopologyNode, TopologyFlowNode } from '@/components/topology/TopologyNode';
@@ -144,8 +145,8 @@ export const TopologyPage: React.FC = () => {
       refreshMutation.mutate();
       queryClient.invalidateQueries({ queryKey: ['devices'] });
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || 'Gagal mendaftarkan perangkat');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Gagal mendaftarkan perangkat'));
     },
   });
 

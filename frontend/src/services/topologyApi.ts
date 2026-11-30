@@ -29,7 +29,7 @@ export interface TopologyEdge {
   target: string;
   animated?: boolean;
   label?: string;
-  style?: Record<string, any>;
+  style?: Record<string, string | number | undefined>;
   data?: {
     media_type?: 'fiber' | 'ethernet' | 'wan' | 'wireless';
     speed?: string;
@@ -75,7 +75,7 @@ export const topologyApi = {
     return res.data;
   },
 
-  saveTopology: async (payload: { nodes: any[]; edges: any[] }): Promise<{ status: string; message: string; data: TopologyResponse }> => {
+  saveTopology: async (payload: { nodes: unknown[]; edges: unknown[] }): Promise<{ status: string; message: string; data: TopologyResponse }> => {
     const res = await api.post('/topology/save', payload);
     return res.data;
   },
@@ -85,7 +85,7 @@ export const topologyApi = {
     return res.data;
   },
 
-  promoteNeighbor: async (dto: PromoteDeviceDTO): Promise<{ status: string; message: string; device: any }> => {
+  promoteNeighbor: async (dto: PromoteDeviceDTO): Promise<{ status: string; message: string; device: { id: number; name: string; host: string; device_type: string } }> => {
     const res = await api.post('/topology/promote', dto);
     return res.data;
   },

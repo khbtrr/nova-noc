@@ -1,5 +1,6 @@
 from typing import List
-from pydantic_settings import BaseSettings
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost/nova"
@@ -10,7 +11,10 @@ class Settings(BaseSettings):
 
     JWT_SECRET_KEY: str = "secret"
     JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRE_MINUTES: int = 480
+    JWT_EXPIRE_MINUTES: int = Field(
+        default=480,
+        validation_alias=AliasChoices("JWT_EXPIRE_MINUTES", "JWT_ACCESS_TOKEN_EXPIRE_MINUTES"),
+    )
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash"
@@ -55,8 +59,10 @@ class Settings(BaseSettings):
     def room_keywords_list(self) -> List[str]:
         return [k.strip().lower() for k in self.ACCESS_ROOM_KEYWORDS.split(",") if k.strip()]
 
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
+    @property
+    def telegram_admin_ids_list(self) -> List[str]:
+        return [aid.strip() for aid in (self.TELEGRAM_ADMIN_IDS or "").split(",") if aid.strip()]
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()

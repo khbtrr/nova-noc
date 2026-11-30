@@ -6,7 +6,8 @@ from app.services.metrics_service import (
     get_device_interfaces
 )
 
-def test_metrics_snapshot_and_history():
+@pytest.mark.asyncio
+async def test_metrics_snapshot_and_history():
     dev_id = 999
     update_device_snapshot(dev_id, {
         "device_id": dev_id,
@@ -16,12 +17,12 @@ def test_metrics_snapshot_and_history():
         "tx_kbps": 1024.0,
     })
 
-    current = get_current_metrics(dev_id)
+    current = await get_current_metrics(dev_id)
     assert current is not None
     assert current["cpu_load"] == 33.5
     assert current["memory_usage"] == 55.0
 
-    history = get_metrics_history(dev_id)
+    history = await get_metrics_history(dev_id)
     assert history["device_id"] == dev_id
     assert len(history["cpu"]) >= 1
     assert 33.5 in history["cpu"]

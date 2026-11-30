@@ -6,6 +6,7 @@ import { useDevices } from '@/hooks/useDevices';
 import { useDeviceMetrics, useActiveAnomalies } from '@/hooks/useMetrics';
 import { remediationApi } from '@/services/remediationApi';
 import { useAuthStore } from '@/stores/authStore';
+import { getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 interface TrafficPoint {
@@ -40,8 +41,8 @@ export const TrafficChart: React.FC = () => {
       } else {
         toast.error(`[NOVA Act] ${res.message}`);
       }
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Gagal mengeksekusi aksi remediasi.');
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Gagal mengeksekusi aksi remediasi.'));
     } finally {
       setExecAction(null);
     }

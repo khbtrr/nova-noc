@@ -23,6 +23,8 @@ async def send_telegram_remediation_alert(message: str, device_id: int, target: 
     if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
         logger.warning("Telegram bot token or chat ID is not configured")
         return False
+    if not settings.telegram_admin_ids_list:
+        return await send_telegram_message(message)
     try:
         bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
         keyboard = [

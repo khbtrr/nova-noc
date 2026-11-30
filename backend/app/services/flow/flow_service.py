@@ -126,11 +126,17 @@ async def _background_flush_task():
                 for ip, b in sorted_src:
                     ip_mbps = round((b * 8) / (60.0 * 1000000.0), 2)
                     try:
-                        influx_db.write_metrics("flow-engine", "Core Flow Engine", ip, {
-                            "bandwidth_mbps": ip_mbps,
-                            "bytes": float(b),
-                            "packets": float(bucket["src_pkts"].get(ip, 0)),
-                        })
+                        await asyncio.to_thread(
+                            influx_db.write_metrics,
+                            "flow-engine",
+                            "Core Flow Engine",
+                            ip,
+                            {
+                                "bandwidth_mbps": ip_mbps,
+                                "bytes": float(b),
+                                "packets": float(bucket["src_pkts"].get(ip, 0)),
+                            },
+                        )
                     except Exception:
                         pass
 

@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useDevices } from '@/hooks/useDevices';
+import { getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 import { Network } from 'lucide-react';
 
@@ -62,8 +63,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ open, onOpenChan
         group: 'Core Infrastructure',
         location: 'Server Room',
       });
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Gagal menyimpan perangkat.');
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Gagal menyimpan perangkat.'));
     } finally {
       setIsSubmitting(false);
     }

@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { toast } from 'sonner';
 
 function resolveWebSocketBaseUrl(): string {
-  const configuredApiUrl = (import.meta as any).env?.VITE_API_URL as string | undefined;
+  const configuredApiUrl = import.meta.env.VITE_API_URL;
   if (configuredApiUrl && (configuredApiUrl.startsWith('http://') || configuredApiUrl.startsWith('https://'))) {
     try {
       const parsed = new URL(configuredApiUrl);

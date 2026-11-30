@@ -22,7 +22,7 @@ import {
   BellOff,
   Play,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -42,6 +42,7 @@ import { syslogApi } from '@/services/syslogApi';
 import { useAuthStore } from '@/stores/authStore';
 import { EditDeviceModal } from './EditDeviceModal';
 import { SnoozeDeviceModal } from './SnoozeDeviceModal';
+import { getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 interface DeviceDetailProps {
@@ -106,8 +107,8 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ device }) => {
         toast.error(`[NOVA Act] ${res.message}`);
       }
       refetchRemediationLogs();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Gagal mengeksekusi aksi remediasi.');
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Gagal mengeksekusi aksi remediasi.'));
     } finally {
       setExecAction(null);
     }
@@ -384,18 +385,18 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ device }) => {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
-        {[
+        {([
           { id: 'interfaces', label: 'Antarmuka (Interfaces)', icon: Network },
           { id: 'dhcp', label: 'Sewa DHCP (Leases)', icon: Users },
           { id: 'routes', label: 'Tabel Routing', icon: Route },
           { id: 'syslog', label: `Syslog (${deviceSyslogs?.total ?? 0})`, icon: Terminal },
           { id: 'remediation', label: `Log Mitigasi (${remediationLogs.length})`, icon: History },
           { id: 'ai', label: 'Diagnostik AI', icon: Bot },
-        ].map((tab) => (
+        ] as const).map((tab) => (
           <button
             key={tab.id}
             type="button"
-            onClick={() => setActiveTab(tab.id as any)}
+            onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
               activeTab === tab.id
                 ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30'

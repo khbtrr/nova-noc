@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { aiApi, DeviceHealth } from '@/services/aiApi';
+import { getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export interface ChatMessageItem {
@@ -83,8 +84,8 @@ export const useAI = () => {
         time: replyTime,
       };
       setChatMessages((prev) => [...prev, aiMsg]);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Gagal mengirim pesan ke AI Assistant.');
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Gagal mengirim pesan ke AI Assistant.'));
       const errorAi: ChatMessageItem = {
         id: `err-${Date.now()}`,
         sender: 'ai',
@@ -100,15 +101,15 @@ export const useAI = () => {
   };
 
   const analysis = useMemo<AIAnalysisState | undefined>(() => {
-    const raw = healthScoresQuery.data as any;
+    const raw = healthScoresQuery.data;
     if (!raw) return undefined;
     return {
       overall_health_score: raw.overall_health_score ?? 100,
       summary:
         raw.summary ||
         `Evaluasi otomatis terhadap ${raw.devices?.length ?? 0} perangkat jaringan terdaftar.`,
-      recommendations: (raw.recommendations || []) as string[],
-      devices: (raw.devices || []) as DeviceHealth[],
+      recommendations: raw.recommendations || [],
+      devices: raw.devices || [],
     };
   }, [healthScoresQuery.data]);
 

@@ -28,7 +28,7 @@ async def ai_analyze_network(
     devices = await get_devices(db)
     devices_data = []
     for d in devices:
-        m = get_current_metrics(d.id) or {}
+        m = (await get_current_metrics(d.id)) or {}
         devices_data.append(
             {
                 "id": d.id,
@@ -51,7 +51,7 @@ async def ai_analyze_single_device(
     current_user=Depends(get_current_user),
 ):
     device = await get_device(db, device_id)
-    metrics = get_current_metrics(device_id) or {}
+    metrics = (await get_current_metrics(device_id)) or {}
     device_data = {
         "id": device.id,
         "name": device.name,
@@ -74,7 +74,7 @@ async def ai_chat(
 
     lines = ["Kondisi Telemetri Real-time Infrastruktur Jaringan NOVA NOC Saat Ini:"]
     for d in devices:
-        m = get_current_metrics(d.id) or {}
+        m = (await get_current_metrics(d.id)) or {}
         is_selected = request.device_id is not None and d.id == request.device_id
         tag = ">>> [PERANGKAT YANG SEDANG DIPILIH/DITANYAKAN] <<<" if is_selected else ""
 
@@ -119,7 +119,7 @@ async def get_health_scores(
     devices = await get_devices(db)
     devices_data = []
     for d in devices:
-        m = get_current_metrics(d.id) or {}
+        m = (await get_current_metrics(d.id)) or {}
         devices_data.append(
             {
                 "id": d.id,

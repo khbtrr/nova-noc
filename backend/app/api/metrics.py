@@ -14,12 +14,12 @@ router = APIRouter()
 
 @router.get("/{device_id}")
 async def read_current_metrics(device_id: int, current_user = Depends(get_current_user)):
-    data = get_current_metrics(device_id)
+    data = await get_current_metrics(device_id)
     return data or {"device_id": device_id, "detail": "No metrics available"}
 
 @router.get("/{device_id}/history")
 async def read_metrics_history(device_id: int, range: str = Query("1h"), current_user = Depends(get_current_user)):
-    return get_metrics_history(device_id, range)
+    return await get_metrics_history(device_id, range)
 
 @router.get("/{device_id}/interfaces", response_model=List[InterfaceStats])
 async def read_device_interfaces(device_id: int, current_user = Depends(get_current_user)):

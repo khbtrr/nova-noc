@@ -1,0 +1,10 @@
+{$DOMAIN_OR_IP:localhost} {
+    tls {$CADDY_TLS:internal}
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        -Server
+    }
+
+    reverse_proxy nova-frontend:80
+}

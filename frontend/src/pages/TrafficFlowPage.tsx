@@ -292,7 +292,7 @@ export const TrafficFlowPage: React.FC = () => {
                           borderRadius: '8px',
                           fontSize: '12px',
                         }}
-                        formatter={(val: any) => [`${val}%`, 'Proporsi Trafik']}
+                        formatter={(val: number | string) => [`${val}%`, 'Proporsi Trafik']}
                       />
                       <Bar dataKey="percent" radius={[0, 4, 4, 0]}>
                         {protocols.map((_entry, index) => (

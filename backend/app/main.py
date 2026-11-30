@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.config import settings
-from app.database import engine, Base, async_session_maker
+from app.database import async_session_maker
 from app.services.auth_service import create_default_admin
 from app.services.seed_service import seed_initial_data
 from app.collectors.scheduler import start_scheduler, stop_scheduler
@@ -16,41 +16,15 @@ logger = logging.getLogger("nova.main")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if not settings.DEBUG and settings.JWT_SECRET_KEY in ("secret", "your-jwt-secret-key-change-in-production"):
-        logger.warning("Production security notice: JWT_SECRET_KEY masih menggunakan nilai default. Segera perbarui di .env.")
-
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        from sqlalchemy import text
-        await conn.execute(text("ALTER TABLE alerts ADD COLUMN IF NOT EXISTS is_resolved BOOLEAN DEFAULT FALSE;"))
-        await conn.execute(text("ALTER TABLE devices ADD COLUMN IF NOT EXISTS is_snoozed BOOLEAN DEFAULT FALSE;"))
-        await conn.execute(text("ALTER TABLE devices ADD COLUMN IF NOT EXISTS snooze_until TIMESTAMP WITH TIME ZONE;"))
-        await conn.execute(text("ALTER TABLE devices ADD COLUMN IF NOT EXISTS snooze_reason VARCHAR;"))
+    from app.core.crypto import validate_production_secrets, migrate_device_credentials
+    validate_production_secrets()
 
     async with async_session_maker() as db:
         await create_default_admin(db)
         await seed_initial_data(db)
 
         try:
-            from sqlalchemy.future import select
-            from app.models.device import Device
-            from app.core.crypto import is_encrypted, encrypt_credential
-            dev_res = await db.execute(select(Device))
-            devices = dev_res.scalars().all()
-            migrated_count = 0
-            for dev in devices:
-                updated = False
-                if dev.password and not is_encrypted(dev.password):
-                    dev.password = encrypt_credential(dev.password)
-                    updated = True
-                if dev.snmp_community and not is_encrypted(dev.snmp_community):
-                    dev.snmp_community = encrypt_credential(dev.snmp_community)
-                    updated = True
-                if updated:
-                    migrated_count += 1
-            if migrated_count > 0:
-                await db.commit()
-                logger.info(f"Fernet: Migrated credentials for {migrated_count} devices to encrypted storage.")
+            await migrate_device_credentials(db)
         except Exception as mig_err:
             logger.warning(f"Credential migration skipped: {mig_err}")
 

@@ -12,7 +12,6 @@ export const TopologyMap: React.FC<TopologyMapProps> = ({ devices }) => {
   const navigate = useNavigate();
 
   const routers = devices.filter((d) => (d.device_type || d.type || '').toUpperCase() === 'MIKROTIK');
-  const switches = devices.filter((d) => (d.device_type || d.type || '').toUpperCase() !== 'MIKROTIK');
 
   const coreRouter = routers[0] || devices[0];
   const downstreamDevices = devices.filter((d) => d.id !== coreRouter?.id);
