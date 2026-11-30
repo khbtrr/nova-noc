@@ -31,12 +31,12 @@ Aplikasi pemantauan jaringan untuk router MikroTik RouterOS dan perangkat SNMP, 
 ### 2. Konfigurasi Environment
 
 ```bash
-git clone https://github.com/rekr0/nova.git
-cd nova
+git clone https://github.com/khbtrr/nova-noc.git
+cd nova-noc
 cp .env.example .env
 ```
 
-Sesuaikan nilai `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `INFLUXDB_TOKEN`, `DEFAULT_ADMIN_PASSWORD`, serta kredensial opsional di dalam file `.env`.
+Sesuaikan nilai `FERNET_SECRET_KEY`, `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `INFLUXDB_TOKEN`, `DEFAULT_ADMIN_PASSWORD`, serta kredensial opsional di dalam file `.env`.
 
 ### 3. Jalankan Sistem
 
@@ -46,7 +46,7 @@ docker compose up -d --build
 
 ### 4. Akses Aplikasi
 
-- Antarmuka web dan API Gateway (Nginx): `http://localhost:3000`
+- Antarmuka web HTTPS (Caddy): `https://localhost` (atau `http://127.0.0.1:3000` untuk akses loopback lokal)
 - Listener UDP Syslog: port `5140/udp`
 - Listener UDP NetFlow v5: port `2055/udp`
 
