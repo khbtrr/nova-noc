@@ -67,7 +67,11 @@ async def ping_host(host: str, count: int = 4, timeout: float = 1.0) -> Dict[str
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=(count * timeout + 2.0))
         except asyncio.TimeoutError:
-            proc.kill()
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+            await proc.wait()
             logger.debug(f"Ping timeout for {host}")
             return result
 

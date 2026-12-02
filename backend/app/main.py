@@ -12,6 +12,8 @@ from app.collectors.scheduler import start_scheduler, stop_scheduler
 from app.notifications.websocket import manager
 
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger("nova.main")
 
 @asynccontextmanager

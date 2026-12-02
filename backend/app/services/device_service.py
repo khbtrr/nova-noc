@@ -109,16 +109,18 @@ async def _run_connectivity_probe(
     snmp_version: str = "2c",
 ) -> DeviceTestResult:
     if device_type == DeviceType.SNMP:
+        engine = None
         try:
             from pysnmp.hlapi.asyncio import (
                 get_cmd, SnmpEngine, CommunityData, UdpTransportTarget,
                 ContextData, ObjectType, ObjectIdentity
             )
+            engine = SnmpEngine()
             mp_model = 0 if (snmp_version and '1' in snmp_version) else 1
             community = CommunityData(snmp_community_plain or 'public', mpModel=mp_model)
             target = await UdpTransportTarget.create((host, port), timeout=3.0, retries=1)
             err_ind, err_stat, err_idx, var_binds = await get_cmd(
-                SnmpEngine(), community, target, ContextData(),
+                engine, community, target, ContextData(),
                 ObjectType(ObjectIdentity('1.3.6.1.2.1.1.1.0'))
             )
             if err_ind or err_stat:
@@ -139,18 +141,26 @@ async def _run_connectivity_probe(
                 message=f"Gagal koneksi SNMP ke {host}: {str(e)}",
                 details={"host": host, "port": port, "device_type": device_type.value}
             )
+        finally:
+            if engine is not None:
+                try:
+                    if hasattr(engine, "close_dispatcher"):
+                        engine.close_dispatcher()
+                    elif getattr(engine, "transport_dispatcher", None) is not None:
+                        engine.transport_dispatcher.close_dispatcher()
+                except Exception:
+                    pass
 
     def check_socket():
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(3.0)
-        try:
-            result = s.connect_ex((host, port))
-            s.close()
-            if result == 0:
-                return True, f"Koneksi TCP berhasil ke {host}:{port}"
-            return False, f"Port {port} tertutup atau tidak merespon (Code: {result})"
-        except Exception as ex:
-            return False, f"Gagal menghubungi {host}: {str(ex)}"
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(3.0)
+            try:
+                result = s.connect_ex((host, port))
+                if result == 0:
+                    return True, f"Koneksi TCP berhasil ke {host}:{port}"
+                return False, f"Port {port} tertutup atau tidak merespon (Code: {result})"
+            except Exception as ex:
+                return False, f"Gagal menghubungi {host}: {str(ex)}"
 
     success, message = await asyncio.to_thread(check_socket)
     return DeviceTestResult(

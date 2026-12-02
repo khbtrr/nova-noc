@@ -57,7 +57,13 @@ async def execute_remediation(
                 raise ValueError(f"Flush DNS memerlukan koneksi RouterOS API dan tidak didukung pada perangkat SNMP ({device.name}).")
             def run_flush():
                 api = _get_routeros_api(device)
-                api('/ip/dns/cache/flush')
+                try:
+                    api('/ip/dns/cache/flush')
+                finally:
+                    try:
+                        api.close()
+                    except Exception:
+                        pass
             await asyncio.to_thread(run_flush)
             output_details = f"Berhasil membersihkan cache DNS router {device.name} (/ip dns cache flush)."
 
@@ -67,18 +73,24 @@ async def execute_remediation(
             target_iface = target if target and target != "global" else settings.WAN_PRIMARY_INTERFACE
             def run_cycle():
                 api = _get_routeros_api(device)
-                matched = None
-                for item in api('/interface/print'):
-                    if str(item.get('name')) == target_iface:
-                        matched = item
-                        break
-                if not matched:
-                    raise ValueError(f"Interface '{target_iface}' tidak ditemukan pada router.")
+                try:
+                    matched = None
+                    for item in api('/interface/print'):
+                        if str(item.get('name')) == target_iface:
+                            matched = item
+                            break
+                    if not matched:
+                        raise ValueError(f"Interface '{target_iface}' tidak ditemukan pada router.")
 
-                item_id = matched.get('.id')
-                api('/interface/disable', numbers=item_id)
-                time.sleep(2)
-                api('/interface/enable', numbers=item_id)
+                    item_id = matched.get('.id')
+                    api('/interface/disable', numbers=item_id)
+                    time.sleep(2)
+                    api('/interface/enable', numbers=item_id)
+                finally:
+                    try:
+                        api.close()
+                    except Exception:
+                        pass
 
             await asyncio.to_thread(run_cycle)
             output_details = f"Interface '{target_iface}' berhasil di-restart sesaat (disable, jeda 2 detik, enable) pada router {device.name}."
@@ -92,8 +104,14 @@ async def execute_remediation(
             if device.device_type == DeviceType.MIKROTIK:
                 def run_wan():
                     api = _get_routeros_api(device)
-                    raw = list(api('/tool/ping', address=settings.WAN_PING_TARGET, count=3))
-                    return parse_mikrotik_ping_results(raw)
+                    try:
+                        raw = list(api('/tool/ping', address=settings.WAN_PING_TARGET, count=3))
+                        return parse_mikrotik_ping_results(raw)
+                    finally:
+                        try:
+                            api.close()
+                        except Exception:
+                            pass
                 try:
                     wan_stat = await asyncio.to_thread(run_wan)
                     wan_text = f" | WAN Gateway ({settings.WAN_PING_TARGET}): {wan_stat.get('wan_latency_ms', 0):.1f} ms (Loss: {wan_stat.get('wan_packet_loss', 0)}%)"

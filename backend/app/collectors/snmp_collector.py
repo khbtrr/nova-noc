@@ -28,6 +28,7 @@ class SNMPCollector(BaseCollector):
         port_num = device.port or 161
         host_str = device.host
 
+        engine = None
         try:
             from pysnmp.hlapi.asyncio import (
                 get_cmd, walk_cmd, SnmpEngine, CommunityData, UdpTransportTarget,
@@ -266,3 +267,12 @@ class SNMPCollector(BaseCollector):
                 update_device_snapshot(device.id, m)
                 return m
             return None
+        finally:
+            if engine is not None:
+                try:
+                    if hasattr(engine, "close_dispatcher"):
+                        engine.close_dispatcher()
+                    elif getattr(engine, "transport_dispatcher", None) is not None:
+                        engine.transport_dispatcher.close_dispatcher()
+                except Exception:
+                    pass

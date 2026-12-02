@@ -10,8 +10,8 @@ async def send_telegram_message(message: str) -> bool:
         logger.warning("Telegram bot token or chat ID is not configured")
         return False
     try:
-        bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
-        await bot.send_message(chat_id=settings.TELEGRAM_CHAT_ID, text=message, parse_mode="Markdown")
+        async with Bot(token=settings.TELEGRAM_BOT_TOKEN) as bot:
+            await bot.send_message(chat_id=settings.TELEGRAM_CHAT_ID, text=message, parse_mode="Markdown")
         logger.info(f"Telegram notification sent successfully to {settings.TELEGRAM_CHAT_ID}")
         return True
     except Exception as e:
@@ -26,7 +26,6 @@ async def send_telegram_remediation_alert(message: str, device_id: int, target: 
     if not settings.telegram_admin_ids_list:
         return await send_telegram_message(message)
     try:
-        bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
         keyboard = [
             [
                 InlineKeyboardButton("🧹 Flush DNS Cache", callback_data=f"act:flush_dns:{device_id}:global"),
@@ -38,12 +37,13 @@ async def send_telegram_remediation_alert(message: str, device_id: int, target: 
             ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await bot.send_message(
-            chat_id=settings.TELEGRAM_CHAT_ID,
-            text=message,
-            parse_mode="Markdown",
-            reply_markup=reply_markup
-        )
+        async with Bot(token=settings.TELEGRAM_BOT_TOKEN) as bot:
+            await bot.send_message(
+                chat_id=settings.TELEGRAM_CHAT_ID,
+                text=message,
+                parse_mode="Markdown",
+                reply_markup=reply_markup
+            )
         logger.info(f"[NOVA Act] Interactive remediation alert dispatched for device #{device_id}")
         return True
     except Exception as e:
