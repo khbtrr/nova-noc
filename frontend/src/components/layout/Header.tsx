@@ -9,6 +9,26 @@ interface HeaderProps {
   onOpenMobileMenu?: () => void;
 }
 
+const formatHeaderTime = (date: Date): string => {
+  const parts = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZoneName: 'short',
+  }).formatToParts(date);
+
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+
+  const tz = get('timeZoneName');
+  return `${get('weekday')}, ${get('day')} ${get('month')} ${get('year')} ${get('hour')}:${get('minute')}:${get('second')}${tz ? ` ${tz}` : ''}`;
+};
+
 export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
   const { user } = useAuthStore();
   const { unreadCount } = useAlertStore();
@@ -47,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
       <div className="flex items-center gap-3 sm:gap-5">
         <div className="hidden md:flex items-center gap-2 text-slate-400 text-xs font-mono bg-slate-950/60 px-3 py-1.5 rounded-md border border-slate-800/60">
           <Clock className="h-3.5 w-3.5 text-cyan-400" />
-          <span>{time.toUTCString()}</span>
+          <span>{formatHeaderTime(time)}</span>
         </div>
 
         <button
