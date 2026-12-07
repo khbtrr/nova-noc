@@ -20,6 +20,9 @@ _recent_alerts = {}
 # Flapping suppression for auto-recovery: (device_id, metric_name) -> consecutive_normal_cycles
 _recovery_counters = {}
 
+# Consecutive failed poll tracking for device_offline rules: device_id -> consecutive_failures
+_offline_failure_counters: dict[int, int] = {}
+
 async def evaluate_metrics(db: AsyncSession, device_id: int, metrics: dict):
     # Fetch rules for this device or global rules
     result = await db.execute(
@@ -155,14 +158,171 @@ async def evaluate_metrics(db: AsyncSession, device_id: int, metrics: dict):
                         ws_payload = json.dumps({
                             "event": "alert_resolved",
                             "data": {
+                                "alert_id": active_alerts[0].id,
                                 "device_id": device_id,
                                 "device_name": device_name,
                                 "metric_name": metric_key,
                                 "metric_value": val,
+                                "message": f"{metric_key} kembali normal ({val:.1f})",
                                 "resolved_at": now.isoformat()
                             }
                         })
                         await manager.broadcast(ws_payload)
+
+
+async def evaluate_device_offline(db: AsyncSession, device_id: int):
+    """Evaluate active device_offline rules when a device fails polling."""
+    result = await db.execute(
+        select(AlertRule).filter(
+            (AlertRule.device_id == device_id) | (AlertRule.device_id == None)
+        ).filter(
+            AlertRule.is_enabled == True,
+            AlertRule.metric_name == "device_offline"
+        )
+    )
+    rules = list(result.scalars().all())
+    if not rules:
+        return
+
+    failures = _offline_failure_counters.get(device_id, 0) + 1
+    _offline_failure_counters[device_id] = failures
+
+    dev_res = await db.execute(select(Device).filter(Device.id == device_id))
+    device = dev_res.scalar_one_or_none()
+    device_name = device.name if device else f"Device #{device_id}"
+    host = device.host if device else "unknown"
+    last_seen_str = (
+        device.last_seen.strftime("%Y-%m-%d %H:%M:%S UTC")
+        if (device and device.last_seen)
+        else "Belum pernah terhubung"
+    )
+
+    active_res = await db.execute(
+        select(Alert).filter(
+            Alert.device_id == device_id,
+            Alert.metric_name == "device_offline",
+            Alert.is_resolved == False
+        )
+    )
+    active_alerts = list(active_res.scalars().all())
+
+    now = datetime.now(timezone.utc)
+
+    for rule in rules:
+        severity: Optional[AlertSeverity] = None
+        threshold_hit = 0.0
+
+        if failures >= rule.critical_threshold:
+            severity = AlertSeverity.CRITICAL
+            threshold_hit = rule.critical_threshold
+        elif failures >= rule.warning_threshold:
+            severity = AlertSeverity.WARNING
+            threshold_hit = rule.warning_threshold
+
+        if not severity:
+            continue
+
+        # Avoid duplicate alerts while an unresolved offline alert of equal or higher severity exists
+        existing_severities = {a.severity for a in active_alerts}
+        if AlertSeverity.CRITICAL in existing_severities:
+            continue
+        if severity == AlertSeverity.WARNING and AlertSeverity.WARNING in existing_severities:
+            continue
+
+        msg = (
+            f"[{severity.value}] {device_name} ({host}): Perangkat mati / tidak dapat dijangkau "
+            f"({failures}x gagal poll berturut-turut, batas: {int(threshold_hit)}x)"
+        )
+
+        alert = Alert(
+            device_id=device_id,
+            alert_rule_id=rule.id,
+            severity=severity,
+            metric_name="device_offline",
+            metric_value=float(failures),
+            threshold_value=threshold_hit,
+            message=msg,
+            is_acknowledged=False,
+            is_resolved=False,
+            created_at=now
+        )
+        db.add(alert)
+        await db.commit()
+        await db.refresh(alert)
+        active_alerts.append(alert)
+
+        ws_payload = json.dumps({
+            "event": "alert_triggered",
+            "data": {
+                "id": alert.id,
+                "device_id": device_id,
+                "device_name": device_name,
+                "severity": severity.value,
+                "metric_name": "device_offline",
+                "metric_value": float(failures),
+                "message": msg,
+                "created_at": now.isoformat()
+            }
+        })
+        await manager.broadcast(ws_payload)
+
+        tg_msg = (
+            f"🔴 *NOVA Alert: Perangkat Mati (OFFLINE)*\n"
+            f"Perangkat: *{device_name}* ({host})\n"
+            f"Severity: *{severity.value}*\n"
+            f"Gagal Polling: `{failures}x` berturut-turut (Batas: {int(threshold_hit)}x)\n"
+            f"Terakhir Terlihat: `{last_seen_str}`"
+        )
+        await send_telegram_message(tg_msg)
+
+
+async def resolve_device_offline(db: AsyncSession, device_id: int):
+    """Reset consecutive failure counter and auto-resolve active device_offline alerts when device is back ONLINE."""
+    _offline_failure_counters.pop(device_id, None)
+
+    active_res = await db.execute(
+        select(Alert).filter(
+            Alert.device_id == device_id,
+            Alert.metric_name == "device_offline",
+            Alert.is_resolved == False
+        )
+    )
+    active_alerts = list(active_res.scalars().all())
+    if not active_alerts:
+        return
+
+    now = datetime.now(timezone.utc)
+    for act_alert in active_alerts:
+        act_alert.is_resolved = True
+        act_alert.resolved_at = now
+    await db.commit()
+
+    dev_res = await db.execute(select(Device).filter(Device.id == device_id))
+    device = dev_res.scalar_one_or_none()
+    device_name = device.name if device else f"Device #{device_id}"
+    host = device.host if device else "unknown"
+
+    recov_msg = (
+        f"🟢 *NOVA Alert Recovered: Perangkat Kembali ONLINE*\n"
+        f"Perangkat: *{device_name}* ({host})\n"
+        f"Status: *ONLINE* (Pemulihan Otomatis)\n"
+        f"Perangkat kembali dapat dijangkau."
+    )
+    await send_telegram_message(recov_msg)
+
+    ws_payload = json.dumps({
+        "event": "alert_resolved",
+        "data": {
+            "alert_id": active_alerts[0].id,
+            "device_id": device_id,
+            "device_name": device_name,
+            "metric_name": "device_offline",
+            "metric_value": 0.0,
+            "message": "Perangkat kembali ONLINE",
+            "resolved_at": now.isoformat()
+        }
+    })
+    await manager.broadcast(ws_payload)
 
 async def get_alerts(db: AsyncSession, active_only: bool = True) -> List[Alert]:
     query = select(Alert)

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAlerts } from '@/hooks/useAlerts';
+import { useDevices } from '@/hooks/useDevices';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,26 +8,83 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Check, Plus, Trash2, ShieldAlert } from 'lucide-react';
+import { Check, Plus, Trash2, ShieldAlert, Power } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 
+const METRIC_LABELS: Record<string, string> = {
+  cpu_load: 'Beban CPU (%)',
+  memory_usage: 'Penggunaan Memori (%)',
+  rx_rate: 'Kecepatan RX (Mbps)',
+  tx_rate: 'Kecepatan TX (Mbps)',
+  device_offline: 'Perangkat Mati (Offline)',
+};
+
+const formatMetricLabel = (metricName?: string) => {
+  if (!metricName) return '-';
+  return METRIC_LABELS[metricName] || metricName;
+};
+
+const formatConditionLabel = (metricName: string, condition: string) => {
+  if (metricName === 'device_offline') return 'Minimal (>=)';
+  if (condition === 'gt') return 'Lebih Besar (>)';
+  if (condition === 'lt') return 'Lebih Kecil (<)';
+  if (condition === 'eq') return 'Sama Dengan (=)';
+  return condition.toUpperCase();
+};
+
+const formatThresholdValue = (metricName: string, value: number) => {
+  if (metricName === 'device_offline') return `${Math.round(value)}x gagal`;
+  if (metricName === 'cpu_load' || metricName === 'memory_usage') return `${value}%`;
+  return String(value);
+};
+
 export const AlertsPage: React.FC = () => {
-  const { activeAlerts, alertHistory, rules, isLoadingAlerts, acknowledgeAlert, createRule, deleteRule } = useAlerts();
+  const { activeAlerts, alertHistory, rules, isLoadingAlerts, acknowledgeAlert, createRule, updateRule, deleteRule } = useAlerts();
+  const { devices } = useDevices();
   const [tab, setTab] = useState<'active' | 'history' | 'rules'>('active');
   const [isRuleModalOpen, setIsRuleModalOpen] = useState(false);
 
   const [metricName, setMetricName] = useState('cpu_load');
+  const [targetDeviceId, setTargetDeviceId] = useState<string>('');
   const [condition, setCondition] = useState('gt');
   const [warningThreshold, setWarningThreshold] = useState(75);
   const [criticalThreshold, setCriticalThreshold] = useState(90);
 
+  const isOfflineMetric = metricName === 'device_offline';
+
+  const deviceNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const d of devices) {
+      map.set(Number(d.id), d.name);
+    }
+    return map;
+  }, [devices]);
+
+  const handleMetricChange = (nextMetric: string) => {
+    setMetricName(nextMetric);
+    if (nextMetric === 'device_offline') {
+      setCondition('gt');
+      setWarningThreshold(2);
+      setCriticalThreshold(3);
+    } else if (nextMetric === 'cpu_load') {
+      setWarningThreshold(75);
+      setCriticalThreshold(90);
+    } else if (nextMetric === 'memory_usage') {
+      setWarningThreshold(80);
+      setCriticalThreshold(92);
+    }
+  };
+
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
+    const warnVal = isOfflineMetric ? Math.max(1, Math.round(Number(warningThreshold))) : Number(warningThreshold);
+    const critVal = isOfflineMetric ? Math.max(warnVal, Math.round(Number(criticalThreshold))) : Number(criticalThreshold);
     createRule({
+      device_id: targetDeviceId ? Number(targetDeviceId) : null,
       metric_name: metricName,
-      condition,
-      warning_threshold: Number(warningThreshold),
-      critical_threshold: Number(criticalThreshold),
+      condition: isOfflineMetric ? 'gt' : condition,
+      warning_threshold: warnVal,
+      critical_threshold: critVal,
       is_enabled: true,
     });
     setIsRuleModalOpen(false);
@@ -106,7 +164,9 @@ export const AlertsPage: React.FC = () => {
                         <TableCell className="font-medium text-slate-200">{a.device_name || `Device #${a.device_id}`}</TableCell>
                         <TableCell className="text-slate-300">{a.message}</TableCell>
                         <TableCell className="font-mono text-xs text-slate-400">
-                          {a.metric_name}: {a.metric_value} (batas: {a.threshold_value ?? 'N/A'})
+                          {a.metric_name === 'device_offline'
+                            ? `Perangkat Mati: ${Math.round(Number(a.metric_value ?? 0))}x gagal poll (batas: ${a.threshold_value != null ? `${Math.round(Number(a.threshold_value))}x` : 'N/A'})`
+                            : `${a.metric_name}: ${a.metric_value} (batas: ${a.threshold_value ?? 'N/A'})`}
                         </TableCell>
                         <TableCell className="text-xs text-slate-400">{formatDate(a.created_at)}</TableCell>
                         <TableCell className="text-right">
@@ -202,6 +262,7 @@ export const AlertsPage: React.FC = () => {
                 <TableHeader className="border-slate-800">
                   <TableRow className="border-slate-800">
                     <TableHead className="text-slate-400">Metrik</TableHead>
+                    <TableHead className="text-slate-400">Target</TableHead>
                     <TableHead className="text-slate-400">Kondisi</TableHead>
                     <TableHead className="text-slate-400">Ambang Peringatan</TableHead>
                     <TableHead className="text-slate-400">Ambang Kritis</TableHead>
@@ -212,25 +273,47 @@ export const AlertsPage: React.FC = () => {
                 <TableBody>
                   {rules.map((r) => (
                     <TableRow key={r.id} className="border-slate-800/60">
-                      <TableCell className="font-mono text-cyan-400 font-semibold">{r.metric_name}</TableCell>
-                      <TableCell className="font-mono text-slate-300 uppercase">{r.condition}</TableCell>
-                      <TableCell className="font-mono text-amber-400">{r.warning_threshold}</TableCell>
-                      <TableCell className="font-mono text-rose-400">{r.critical_threshold}</TableCell>
+                      <TableCell>
+                        <div className="font-semibold text-cyan-400">{formatMetricLabel(r.metric_name)}</div>
+                        <div className="font-mono text-xs text-slate-400">{r.metric_name}</div>
+                      </TableCell>
+                      <TableCell className="text-slate-300 text-sm">
+                        {r.device_id ? (deviceNameMap.get(Number(r.device_id)) || `Device #${r.device_id}`) : 'Semua Perangkat'}
+                      </TableCell>
+                      <TableCell className="text-slate-300 text-xs">{formatConditionLabel(r.metric_name, r.condition)}</TableCell>
+                      <TableCell className="font-mono text-amber-400">{formatThresholdValue(r.metric_name, r.warning_threshold)}</TableCell>
+                      <TableCell className="font-mono text-rose-400">{formatThresholdValue(r.metric_name, r.critical_threshold)}</TableCell>
                       <TableCell>
                         <Badge variant={r.is_enabled ? 'success' : 'secondary'}>
                           {r.is_enabled ? 'AKTIF' : 'NONAKTIF'}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => deleteRule(r.id)}
-                          aria-label={`Hapus aturan ${r.metric_name}`}
-                          className="min-h-[44px] min-w-[44px] text-rose-400 hover:bg-rose-500/10"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => updateRule({ id: r.id, rule: { is_enabled: !r.is_enabled } })}
+                            aria-label={`${r.is_enabled ? 'Nonaktifkan' : 'Aktifkan'} aturan ${formatMetricLabel(r.metric_name)}`}
+                            title={r.is_enabled ? 'Nonaktifkan aturan' : 'Aktifkan aturan'}
+                            className={`min-h-[44px] min-w-[44px] ${
+                              r.is_enabled
+                                ? 'text-emerald-400 hover:bg-emerald-500/10'
+                                : 'text-slate-400 hover:bg-slate-800'
+                            }`}
+                          >
+                            <Power className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => deleteRule(r.id)}
+                            aria-label={`Hapus aturan ${formatMetricLabel(r.metric_name)}`}
+                            className="min-h-[44px] min-w-[44px] text-rose-400 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -249,14 +332,32 @@ export const AlertsPage: React.FC = () => {
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreateRule} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="rule-device">Target Perangkat</Label>
+              <select
+                id="rule-device"
+                value={targetDeviceId}
+                onChange={(e) => setTargetDeviceId(e.target.value)}
+                className="flex min-h-[44px] w-full rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              >
+                <option value="">Semua Perangkat (Global)</option>
+                {devices.map((d) => (
+                  <option key={d.id} value={String(d.id)}>
+                    {d.name} ({d.host})
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Nama Metrik</Label>
+                <Label htmlFor="rule-metric">Nama Metrik</Label>
                 <select
+                  id="rule-metric"
                   value={metricName}
-                  onChange={(e) => setMetricName(e.target.value)}
-                  className="flex min-h-[44px] w-full rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                  onChange={(e) => handleMetricChange(e.target.value)}
+                  className="flex min-h-[44px] w-full rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
                 >
+                  <option value="device_offline">Perangkat Mati (Offline)</option>
                   <option value="cpu_load">Beban CPU (%)</option>
                   <option value="memory_usage">Penggunaan Memori (%)</option>
                   <option value="rx_rate">Kecepatan RX (Mbps)</option>
@@ -264,23 +365,36 @@ export const AlertsPage: React.FC = () => {
                 </select>
               </div>
               <div className="space-y-2">
-                <Label>Kondisi</Label>
+                <Label htmlFor="rule-condition">Kondisi</Label>
                 <select
-                  value={condition}
+                  id="rule-condition"
+                  value={isOfflineMetric ? 'gt' : condition}
                   onChange={(e) => setCondition(e.target.value)}
-                  className="flex min-h-[44px] w-full rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                  disabled={isOfflineMetric}
+                  className="flex min-h-[44px] w-full rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
                 >
-                  <option value="gt">Lebih Besar Dari (&gt;)</option>
-                  <option value="lt">Lebih Kecil Dari (&lt;)</option>
-                  <option value="eq">Sama Dengan (=)</option>
+                  {isOfflineMetric ? (
+                    <option value="gt">Minimal Gagal Poll (&gt;=)</option>
+                  ) : (
+                    <>
+                      <option value="gt">Lebih Besar Dari (&gt;)</option>
+                      <option value="lt">Lebih Kecil Dari (&lt;)</option>
+                      <option value="eq">Sama Dengan (=)</option>
+                    </>
+                  )}
                 </select>
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Ambang Batas Peringatan (Warning)</Label>
+                <Label htmlFor="rule-warning">
+                  {isOfflineMetric ? 'Ambang Peringatan (x Gagal Poll)' : 'Ambang Batas Peringatan (Warning)'}
+                </Label>
                 <Input
+                  id="rule-warning"
                   type="number"
+                  min={isOfflineMetric ? 1 : undefined}
+                  step={isOfflineMetric ? 1 : 'any'}
                   value={warningThreshold}
                   onChange={(e) => setWarningThreshold(Number(e.target.value))}
                   className="min-h-[44px] bg-slate-950 border-slate-800"
@@ -288,9 +402,14 @@ export const AlertsPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Ambang Batas Kritis (Critical)</Label>
+                <Label htmlFor="rule-critical">
+                  {isOfflineMetric ? 'Ambang Kritis (x Gagal Poll)' : 'Ambang Batas Kritis (Critical)'}
+                </Label>
                 <Input
+                  id="rule-critical"
                   type="number"
+                  min={isOfflineMetric ? 1 : undefined}
+                  step={isOfflineMetric ? 1 : 'any'}
                   value={criticalThreshold}
                   onChange={(e) => setCriticalThreshold(Number(e.target.value))}
                   className="min-h-[44px] bg-slate-950 border-slate-800"
@@ -298,6 +417,11 @@ export const AlertsPage: React.FC = () => {
                 />
               </div>
             </div>
+            {isOfflineMetric && (
+              <p className="text-xs text-slate-400">
+                Notifikasi Telegram dikirim sekali saat jumlah kegagalan polling berturut-turut mencapai ambang, lalu notifikasi pemulihan dikirim otomatis saat perangkat kembali online.
+              </p>
+            )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setIsRuleModalOpen(false)} className="min-h-[44px]">
                 Batal

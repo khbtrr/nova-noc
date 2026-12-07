@@ -13,7 +13,7 @@ from app.core.security import create_access_token, hash_password
 from app.database import Base
 from app.main import app
 from app.models.user import User, UserRole
-import app.models  # noqa: F401
+from app import models as _models  # noqa: F401
 
 
 @pytest.fixture(autouse=True)

@@ -16,6 +16,7 @@ async def seed_initial_data(db: AsyncSession):
         default_rules = [
             AlertRule(metric_name="cpu_load", condition="gt", warning_threshold=75.0, critical_threshold=90.0, is_enabled=True),
             AlertRule(metric_name="memory_usage", condition="gt", warning_threshold=80.0, critical_threshold=92.0, is_enabled=True),
+            AlertRule(metric_name="device_offline", condition="gt", warning_threshold=2.0, critical_threshold=3.0, is_enabled=True),
         ]
         db.add_all(default_rules)
         await db.commit()

@@ -8,7 +8,11 @@ from app.database import async_session_maker
 from app.models.device import Device, DeviceType, DeviceStatus
 from app.collectors.mikrotik_collector import MikrotikCollector
 from app.collectors.snmp_collector import SNMPCollector
-from app.services.alert_service import evaluate_metrics
+from app.services.alert_service import (
+    evaluate_metrics,
+    evaluate_device_offline,
+    resolve_device_offline,
+)
 from app.services.anomaly_service import evaluate_traffic_anomaly
 from app.services.metrics_service import _history_buffer
 from app.notifications.websocket import manager
@@ -34,21 +38,28 @@ async def poll_device(device_id: int):
             try:
                 metrics = await collector.collect(device)
                 now = datetime.now(timezone.utc)
+
+                # Check maintenance / snooze window for both online and offline states
+                is_currently_snoozed = False
+                if device.is_snoozed:
+                    snooze_until = device.snooze_until
+                    if snooze_until and snooze_until.tzinfo is None:
+                        snooze_until = snooze_until.replace(tzinfo=timezone.utc)
+                    if snooze_until and now >= snooze_until:
+                        device.is_snoozed = False
+                        device.snooze_until = None
+                        device.snooze_reason = None
+                        logger.info(f"Snooze expired for device {device.name} (ID: {device.id}). Resuming alert evaluations.")
+                    else:
+                        is_currently_snoozed = True
+                        logger.debug(f"Device {device.name} (ID: {device.id}) is snoozed until {device.snooze_until}. Skipping alert evaluation.")
+
                 if metrics:
                     device.status = DeviceStatus.ONLINE
                     device.last_seen = now
 
-                    # Check maintenance / snooze window
-                    is_currently_snoozed = False
-                    if device.is_snoozed:
-                        if device.snooze_until and now >= device.snooze_until:
-                            device.is_snoozed = False
-                            device.snooze_until = None
-                            device.snooze_reason = None
-                            logger.info(f"Snooze expired for device {device.name} (ID: {device.id}). Resuming alert evaluations.")
-                        else:
-                            is_currently_snoozed = True
-                            logger.debug(f"Device {device.name} (ID: {device.id}) is snoozed until {device.snooze_until}. Skipping alert evaluation.")
+                    # Reset failure counter and resolve any active offline alert
+                    await resolve_device_offline(db, device.id)
 
                     if not is_currently_snoozed:
                         # Evaluate alerts
@@ -77,6 +88,8 @@ async def poll_device(device_id: int):
                 else:
                     # Collector could not reach the device (API/SNMP and ICMP failed)
                     device.status = DeviceStatus.OFFLINE
+                    if not is_currently_snoozed:
+                        await evaluate_device_offline(db, device.id)
                     ws_payload = json.dumps({
                         "event": "device_status",
                         "data": {
